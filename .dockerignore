@@ -11,3 +11,5 @@ target
 **/*.docx
 **/*.pdf
 **/*.pptx
+
+.github/modernize/

@@ -48,3 +48,5 @@ release/
 *.pptx
 *.ppt
 ~$*
+
+.github/modernize/
