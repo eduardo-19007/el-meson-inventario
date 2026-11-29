@@ -2,7 +2,8 @@
 @if (mensaje()) { <div class="alert success">{{ mensaje() }}</div> }
 @if (error()) { <div class="alert error">{{ error() }}</div> }
 <div class="content-grid wide-left">
-  <section class="panel"><div class="panel-heading tools"><div><h2>Listado</h2><span>{{ filtrados().length }} registros</span></div><input class="search" type="search" placeholder="Buscar producto" (input)="busqueda.set($any($event.target).value)" /></div>
+  <section class="panel"><div class="panel-heading tools"><div><h2>Listado</h2><span>{{ filtrados().length }} registros</span></div></div>
+    <app-product-filters [categorias]="categorias()" (cambio)="buscar($event)" />
     <div class="table-wrap"><table><thead><tr><th>Código</th><th>Producto</th><th>Categoría</th><th>Unidad</th><th>Estado</th>@if (auth.esAdmin()) { <th>Acciones</th> }</tr></thead><tbody>
       @for (producto of filtrados(); track producto.id) { <tr><td>{{ producto.codigo }}</td><td><strong>{{ producto.nombre }}</strong></td><td>{{ producto.categoria }}</td><td>{{ producto.unidad }}</td><td><span class="status" [class.inactive]="!producto.activo">{{ producto.activo ? 'Activo' : 'Inactivo' }}</span></td>@if (auth.esAdmin()) { <td class="actions"><button class="link-button" type="button" (click)="editar(producto)">Editar</button><button class="link-button" type="button" (click)="cambiarEstado(producto)">{{ producto.activo ? 'Desactivar' : 'Activar' }}</button></td> }</tr> }
       @empty { <tr><td colspan="6" class="empty">No se encontraron productos.</td></tr> }

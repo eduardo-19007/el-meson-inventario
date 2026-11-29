@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import pe.elmeson.inventario.dto.ProductoRequest;
@@ -30,8 +31,9 @@ public class ProductoController {
     }
 
     @GetMapping
-    public List<ProductoResponse> listar() {
-        return productoService.listar();
+    public List<ProductoResponse> listar(@RequestParam(required=false) String q,
+            @RequestParam(required=false) Integer categoriaId,@RequestParam(required=false) Boolean activo) {
+        return productoService.listar(q,categoriaId,activo);
     }
 
     @GetMapping("/{id}")

@@ -32,9 +32,10 @@ build/
 ### VS Code ###
 .vscode/
 
-.codex-backups/
 src/main/resources/application-local.properties
 .env
+.local/
+release/
 
 ### Archivos locales del informe y evidencias ###
 /docs/

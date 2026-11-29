@@ -1,27 +1,27 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { forkJoin, finalize } from 'rxjs';
+import { EMPTY, Subject, catchError, forkJoin, finalize, startWith, switchMap } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { apiError } from '../../core/errors';
-import { Categoria, Producto, Unidad } from '../../core/models';
+import { Categoria, FiltroProductos, Producto, Unidad } from '../../core/models';
+import { ProductFiltersComponent } from '../../shared/product-filters.component';
 
-@Component({ selector: 'app-products-page', imports: [ReactiveFormsModule], templateUrl: './products.page.html' })
+@Component({ selector: 'app-products-page', imports: [ReactiveFormsModule, ProductFiltersComponent], templateUrl: './products.page.html' })
 export class ProductsPage {
   private readonly api = inject(ApiService);
   readonly auth = inject(AuthService);
   readonly productos = signal<Producto[]>([]);
   readonly categorias = signal<Categoria[]>([]);
   readonly unidades = signal<Unidad[]>([]);
-  readonly busqueda = signal('');
+  readonly filtro = signal<FiltroProductos>({ q: '', categoriaId: null, activo: null });
+  private readonly recargar = new Subject<void>();
   readonly editando = signal<Producto | null>(null);
   readonly guardando = signal(false);
   readonly mensaje = signal('');
   readonly error = signal('');
-  readonly filtrados = computed(() => {
-    const term = this.busqueda().trim().toLocaleLowerCase('es');
-    return this.productos().filter((p) => !term || `${p.codigo} ${p.nombre} ${p.categoria}`.toLocaleLowerCase('es').includes(term));
-  });
+  readonly filtrados = this.productos;
   readonly form = new FormGroup({
     codigo: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(30)] }),
     nombre: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(120)] }),
@@ -29,14 +29,17 @@ export class ProductsPage {
     unidadId: new FormControl<number | null>(null, [Validators.required])
   });
 
-  constructor() { this.cargar(); }
-
-  cargar(): void {
-    forkJoin({ productos: this.api.productos(), categorias: this.api.categorias(), unidades: this.api.unidades() }).subscribe({
+  constructor() {
+    this.recargar.pipe(startWith(undefined), switchMap(() =>
+      forkJoin({ productos: this.api.productos(this.filtro()), categorias: this.api.categorias(), unidades: this.api.unidades() })
+        .pipe(catchError((error) => { this.error.set(apiError(error)); return EMPTY; }))),
+      takeUntilDestroyed()).subscribe({
       next: (data) => { this.productos.set(data.productos); this.categorias.set(data.categorias); this.unidades.set(data.unidades); },
       error: (error) => this.error.set(apiError(error))
     });
   }
+  cargar(): void { this.recargar.next(); }
+  buscar(filtro: FiltroProductos): void { this.filtro.set(filtro); this.cargar(); }
 
   editar(producto: Producto): void {
     this.editando.set(producto);

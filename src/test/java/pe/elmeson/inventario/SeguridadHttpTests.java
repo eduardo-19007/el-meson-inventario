@@ -49,4 +49,61 @@ class SeguridadHttpTests {
         assertTrue(respuesta.headers().firstValue("Content-Type").orElse("").contains("spreadsheetml"));
         assertTrue(respuesta.headers().firstValue("Content-Disposition").orElse("").contains("existencias_el_meson.xlsx"));
     }
+    String jwt() throws Exception {
+        token();
+        var r=enviar("/api/auth/login","POST","{\"usuario\":\"admin\",\"password\":\"ClavePruebas123!\"}",true);
+        assertEquals(200,r.statusCode(),r.body());
+        String cookie=r.headers().allValues("Set-Cookie").stream().filter(v->v.startsWith("meson_access=")).findFirst().orElseThrow();
+        assertTrue(cookie.toLowerCase().contains("httponly"));
+        assertTrue(cookie.toLowerCase().contains("samesite=lax"));
+        assertFalse(r.headers().allValues("Set-Cookie").stream().anyMatch(v->v.startsWith("JSESSIONID=")));
+        return cookie.substring("meson_access=".length(),cookie.indexOf(';'));
+    }
+    HttpResponse<String> bearer(String token) throws Exception {
+        return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/me"))
+            .header("Authorization","Bearer "+token).GET().build(),HttpResponse.BodyHandlers.ofString());
+    }
+    @Test void loginJsonEmiteJwtFirmadoSinSesionHttp() throws Exception {
+        String token=jwt();
+        assertEquals(3,token.split("\\.").length);
+        assertEquals(200,bearer(token).statusCode());
+    }
+    @Test void cerrarSesionInvalidaTambienLaCopiaDelJwt() throws Exception {
+        String access=jwt();token();
+        assertEquals(204,enviar("/api/logout","POST",null,true).statusCode());
+        assertEquals(401,bearer(access).statusCode());
+    }
+    @Test void jwtAlteradoNoPermiteConsultarPerfil() throws Exception {
+        String access=jwt();String[] parts=access.split("\\.");
+        char first=parts[2].charAt(0);parts[2]=(first=='A'?'B':'A')+parts[2].substring(1);
+        assertEquals(401,bearer(String.join(".",parts)).statusCode());
+    }
+    @Test void cambiarPasswordInvalidaJwtAnterior() throws Exception {
+        String access=jwt();db.update("UPDATE dbo.usuario SET password_hash=? WHERE usuario='admin'",encoder.encode("OtraClaveSegura123!"));
+        assertEquals(401,bearer(access).statusCode());
+    }
+    @Test void cambioDeRolSeAplicaSinEsperarVencimientoDelJwt() throws Exception {
+        jwt();token();
+        db.update("UPDATE dbo.usuario SET rol='CONSULTOR' WHERE usuario='admin'");
+        assertEquals(200,enviar("/api/me","GET",null,false).statusCode());
+        assertEquals(403,enviar("/api/sedes","POST","{\"codigo\":\"RESTRINGIDA\",\"nombre\":\"Prueba\"}",true).statusCode());
+    }
+    @Test void rutasAngularYSaludSePuedenAbrirSinSesion() throws Exception {
+        assertEquals(200,enviar("/dashboard","GET",null,false).statusCode());
+        var health=enviar("/actuator/health","GET",null,false);
+        assertEquals(200,health.statusCode());assertTrue(health.body().contains("UP"));
+    }
+    @Test void busquedaFiltraNombreCategoriaYEstadoEnServidor() throws Exception {
+        jwt();
+        db.update("INSERT INTO dbo.categoria(nombre,activo) VALUES('Filtro Carnes',1)");
+        db.update("INSERT INTO dbo.unidad(codigo,nombre) VALUES('FILT','Unidad filtro')");
+        int cat=db.queryForObject("SELECT id FROM dbo.categoria WHERE nombre='Filtro Carnes'",Integer.class);
+        int unit=db.queryForObject("SELECT id FROM dbo.unidad WHERE codigo='FILT'",Integer.class);
+        db.update("INSERT INTO dbo.producto(codigo,nombre,categoria_id,unidad_id,activo) VALUES('FIL-A','Pollo fresco',?,?,1)",cat,unit);
+        db.update("INSERT INTO dbo.producto(codigo,nombre,categoria_id,unidad_id,activo) VALUES('FIL-B','Arroz',?,?,1)",cat,unit);
+        db.update("INSERT INTO dbo.producto(codigo,nombre,categoria_id,unidad_id,activo) VALUES('FIL-C','Pollo retirado',?,?,0)",cat,unit);
+        var r=enviar("/api/productos?q=pollo&categoriaId="+cat+"&activo=true","GET",null,false);
+        assertEquals(200,r.statusCode());assertTrue(r.body().contains("Pollo fresco"));
+        assertFalse(r.body().contains("Arroz"));assertFalse(r.body().contains("Pollo retirado"));
+    }
 }

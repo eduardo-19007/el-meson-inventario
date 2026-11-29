@@ -39,7 +39,17 @@ public class ProductoService {
     }
 
     public List<ProductoResponse> listar() {
-        return productoRepository.findAllByOrderByNombreAsc()
+        return listar(null,null,null);
+    }
+
+    public List<ProductoResponse> listar(String texto,Integer categoriaId,Boolean activo) {
+        if (texto!=null && texto.length()>120)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"La búsqueda admite hasta 120 caracteres");
+        if (categoriaId!=null && categoriaId<1)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Categoría inválida");
+        String patron=texto==null || texto.isBlank() ? null : "%"+texto.strip().toLowerCase(Locale.ROOT)
+                .replace("!","!!").replace("%","!%").replace("_","!_")+"%";
+        return productoRepository.buscar(patron,categoriaId,activo)
                 .stream()
                 .map(this::convertir)
                 .toList();

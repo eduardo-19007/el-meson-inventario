@@ -1,0 +1,13 @@
+.git
+.local
+.env
+docs
+tmp
+release
+target
+**/node_modules
+**/dist
+**/application-local.properties
+**/*.docx
+**/*.pdf
+**/*.pptx

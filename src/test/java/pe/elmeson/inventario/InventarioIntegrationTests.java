@@ -57,4 +57,25 @@ class InventarioIntegrationTests {
  @Test void claveRepetidaConOtraCantidadSeRechaza(){String key=UUID.randomUUID().toString();inventario.movimiento(mov("ENTRADA","3",key));assertThrows(ResponseStatusException.class,()->inventario.movimiento(mov("ENTRADA","4",key)));assertEquals(0,saldo(a).compareTo(new BigDecimal("3")));}
  @Test void productoEnTransitoNoSeDesactiva(){inventario.movimiento(mov("ENTRADA","5",UUID.randomUUID().toString()));inventario.crearTransferencia(new SistemaRequest.Transferencia(a,b,UUID.randomUUID().toString(),List.of(linea("2"))));assertThrows(ResponseStatusException.class,()->acceso.productoDesactivable(producto));}
  @Test void noSeCreaUsuarioConClaveDeEspacios(){assertThrows(ResponseStatusException.class,()->acceso.guardarUsuario(null,new SistemaRequest.Usuario("nuevo","Nuevo","            ","CONSULTOR",List.of(a),true)));assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM dbo.usuario WHERE usuario='nuevo'",Integer.class));}
+ @Test void mermaReduceSaldoYConservaDetalle(){
+  inventario.movimiento(mov("ENTRADA","10",UUID.randomUUID().toString()));
+  long id=((Number)inventario.movimiento(mov("MERMA","2.5",UUID.randomUUID().toString())).get("id")).longValue();
+  assertEquals(0,saldo(a).compareTo(new BigDecimal("7.5")));
+  assertEquals("MERMA",inventario.detalleMovimiento(id).get("tipo"));
+ }
+ @Test void conteoFisicoAjustaSoloLaDiferencia(){
+  inventario.movimiento(mov("ENTRADA","10",UUID.randomUUID().toString()));
+  long id=((Number)inventario.ajuste(new SistemaRequest.Ajuste(a,producto,new BigDecimal("6"),"Conteo físico",UUID.randomUUID().toString())).get("id")).longValue();
+  assertEquals(0,saldo(a).compareTo(new BigDecimal("6")));
+  assertEquals("AJUSTE_SALIDA",inventario.detalleMovimiento(id).get("tipo"));
+  assertEquals(0,db.queryForObject("SELECT cantidad FROM dbo.detalle_movimiento WHERE movimiento_id=?",BigDecimal.class,id).compareTo(new BigDecimal("4")));
+ }
+ @Test void minimoGeneraAlertaSoloEnLaSedeIndicada(){
+  inventario.movimiento(mov("ENTRADA","3",UUID.randomUUID().toString()));
+  inventario.minimo(new SistemaRequest.Minimo(a,producto,new BigDecimal("5")));
+  var row=inventario.stock(a).getFirst();
+  assertEquals(0,((BigDecimal)row.get("stock_minimo")).compareTo(new BigDecimal("5")));
+  assertEquals(1,((Number)row.get("alerta")).intValue());
+  assertTrue(inventario.stock(b).isEmpty());
+ }
 }

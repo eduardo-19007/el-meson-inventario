@@ -1,7 +1,7 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { map, Observable, of, switchMap, tap } from 'rxjs';
-import { Auditoria, Categoria, DetalleMovimiento, Existencia, Kardex, Movimiento, Perfil, Producto, Sede, Transferencia, Unidad, Usuario } from './models';
+import { Auditoria, Categoria, DetalleMovimiento, Existencia, FiltroProductos, Kardex, Movimiento, Perfil, Producto, Sede, Transferencia, Unidad, Usuario } from './models';
 
 interface CsrfResponse { token: string; headerName: string; }
 type ProductoPayload = Pick<Producto, 'codigo' | 'nombre' | 'categoriaId' | 'unidadId'>;
@@ -17,16 +17,22 @@ export class ApiService {
   }
 
   login(usuario: string, password: string): Observable<void> {
-    return this.csrfToken().pipe(switchMap((csrf) => this.http.post<void>(
-      '/api/login',
-      new URLSearchParams({ usuario, password }).toString(),
-      { headers: new HttpHeaders({ 'Content-Type': 'application/x-www-form-urlencoded', [csrf.headerName]: csrf.token }) }
-    )));
+    this.csrf = undefined;
+    return this.csrfToken().pipe(switchMap((csrf) => this.http.post(
+      '/api/auth/login', { usuario, password },
+      { headers: new HttpHeaders({ [csrf.headerName]: csrf.token }) }
+    )), tap(() => { this.csrf = undefined; }), map(() => undefined));
   }
 
-  logout(): Observable<void> { return this.write<void>('POST', '/api/logout'); }
+  logout(): Observable<void> { return this.write<void>('POST', '/api/logout').pipe(tap(() => { this.csrf = undefined; })); }
   me(): Observable<Perfil> { return this.http.get<Perfil>('/api/me'); }
-  productos(): Observable<Producto[]> { return this.http.get<Producto[]>('/api/productos'); }
+  productos(filtro?: FiltroProductos): Observable<Producto[]> {
+    let params = new HttpParams();
+    if (filtro?.q.trim()) params = params.set('q', filtro.q.trim());
+    if (filtro?.categoriaId != null) params = params.set('categoriaId', filtro.categoriaId);
+    if (filtro?.activo != null) params = params.set('activo', filtro.activo);
+    return this.http.get<Producto[]>('/api/productos', { params });
+  }
   categorias(): Observable<Categoria[]> { return this.http.get<Categoria[]>('/api/categorias'); }
   unidades(): Observable<Unidad[]> { return this.http.get<Unidad[]>('/api/unidades'); }
 
